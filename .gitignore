@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+research/*.js
+research/*.css
+research/*.jpg
+research/index.html
+research/
+.monitor/
