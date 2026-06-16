@@ -1,0 +1,221 @@
+{
+  "@context": {
+    "@vocab": "https://matrix-messenger.local/ontology#",
+    "schema": "http://schema.org/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+
+    "id": "@id",
+    "type": "@type",
+    "name": {"@id": "schema:name"},
+    "description": {"@id": "schema:description"},
+
+    "Entity": "EntityClass",
+    "Property": "PropertyClass",
+    "Law": "LawClass",
+    "Action": "ActionClass",
+    "Event": "EventClass"
+  },
+
+  "@graph": [
+    {
+      "@id": "world:MatrixMessenger",
+      "type": "World",
+      "name": "Matrix Messenger",
+      "description": "A spherical planet where couriers (human or AI) deliver packets between non-player citizens. The Matrix renders the world in green phosphor wireframe; physics is simplified spherical gravity.",
+      "version": "0.1.0",
+      "coordinateSystem": "right-handed, +Y up at spawn, gravity = -surfaceNormal",
+      "unitLength": "meter",
+      "unitTime": "second",
+      "tickRate": 20
+    },
+
+    {
+      "@id": "entity:Planet",
+      "type": "Entity",
+      "name": "Planet",
+      "description": "The world is a single sphere. All walkable surface lies on the planet's outer shell.",
+      "properties": [
+        {"name": "radius", "type": "xsd:float", "value": 30.0, "unit": "meter"},
+        {"name": "gravity", "type": "xsd:float", "value": 9.81, "unit": "m/s^2",
+         "note": "Always pulls toward the planet center."}
+      ]
+    },
+
+    {
+      "@id": "entity:Courier",
+      "type": "Entity",
+      "name": "Courier",
+      "description": "Any walking actor on the planet who can carry one packet at a time. Humans and AI agents are both Couriers; they are indistinguishable to the world.",
+      "properties": [
+        {"name": "position", "type": "Vector3", "description": "World-space position on the planet surface."},
+        {"name": "heading", "type": "xsd:float", "unit": "radian",
+         "description": "Yaw angle on the local tangent plane."},
+        {"name": "speedWalk", "type": "xsd:float", "value": 4.0, "unit": "m/s"},
+        {"name": "speedJump", "type": "xsd:float", "value": 6.0, "unit": "m/s",
+         "description": "Initial upward velocity along surface normal."},
+        {"name": "carrying", "type": "PacketRef", "nullable": true,
+         "description": "The packet currently held, or null."},
+        {"name": "kind", "type": "xsd:string", "enum": ["human", "agent"]},
+        {"name": "score", "type": "xsd:int", "description": "Number of packets delivered."}
+      ]
+    },
+
+    {
+      "@id": "entity:Citizen",
+      "type": "Entity",
+      "name": "Citizen",
+      "description": "An NPC who lives on the planet. Citizens never move; they request and receive packets. Each citizen has a fixed role borrowed from the Abeto cast.",
+      "properties": [
+        {"name": "position", "type": "Vector3"},
+        {"name": "role", "type": "xsd:string", "enum": [
+          "chef", "diver", "fox", "owl", "scout", "musician",
+          "caveman", "alien", "boss", "mountainman",
+          "office_worker", "factory_worker", "old_woman",
+          "young_lady", "scientist", "kid"
+        ]},
+        {"name": "biome", "type": "xsd:string", "enum": [
+          "base", "beach", "city", "factory", "forest", "temple", "waterfalls"
+        ]}
+      ]
+    },
+
+    {
+      "@id": "entity:Packet",
+      "type": "Entity",
+      "name": "Packet",
+      "description": "A deliverable item. Has one of six material kinds and a target citizen.",
+      "properties": [
+        {"name": "kind", "type": "xsd:string", "enum": [
+          "note", "postcard", "letterwet", "offering", "samplebox", "clothes"
+        ]},
+        {"name": "sender", "type": "CitizenRef"},
+        {"name": "receiver", "type": "CitizenRef"},
+        {"name": "state", "type": "xsd:string",
+         "enum": ["awaiting_pickup", "in_transit", "delivered"]},
+        {"name": "holder", "type": "CourierRef", "nullable": true},
+        {"name": "position", "type": "Vector3",
+         "description": "When awaiting_pickup or delivered, equals sender/receiver position. When in_transit, follows holder."}
+      ]
+    },
+
+    {
+      "@id": "law:SphericalGravity",
+      "type": "Law",
+      "name": "Spherical gravity",
+      "description": "At any position p, gravitational acceleration g = -9.81 * normalize(p - planet.center). The walkable surface is the sphere of radius `planet.radius` around the center. A Courier is on the ground iff length(p - center) <= planet.radius + 0.05.",
+      "appliesTo": ["entity:Courier", "entity:Packet"]
+    },
+
+    {
+      "@id": "law:PickupRange",
+      "type": "Law",
+      "name": "Pickup range",
+      "description": "A Courier may pick up a Packet iff distance(courier.position, packet.position) <= 1.5 m AND packet.state == 'awaiting_pickup' AND courier.carrying == null.",
+      "actions": ["action:Pickup"]
+    },
+
+    {
+      "@id": "law:DeliveryRange",
+      "type": "Law",
+      "name": "Delivery range",
+      "description": "A Courier may deliver iff carrying a Packet AND distance(courier.position, packet.receiver.position) <= 1.5 m. On delivery the packet's state becomes 'delivered' and the courier's score increments by 1. After 8s the packet despawns and the server may emit a new MissionAssigned event involving the same or different citizens.",
+      "actions": ["action:Deliver"]
+    },
+
+    {
+      "@id": "law:OneAtATime",
+      "type": "Law",
+      "name": "One packet at a time",
+      "description": "A Courier carries at most one Packet at a time. Attempted pickup while carrying is rejected by the server."
+    },
+
+    {
+      "@id": "action:Move",
+      "type": "Action",
+      "name": "Move",
+      "description": "Set desired velocity in the local tangent frame. Server clamps speed to courier.speedWalk and projects movement onto the sphere.",
+      "schema": {
+        "type": "move",
+        "forward": {"type": "xsd:float", "range": [-1.0, 1.0]},
+        "strafe":  {"type": "xsd:float", "range": [-1.0, 1.0]},
+        "yaw":     {"type": "xsd:float", "unit": "radian"}
+      }
+    },
+    {
+      "@id": "action:Jump",
+      "type": "Action",
+      "name": "Jump",
+      "description": "If on the ground, add courier.speedJump along the outward surface normal.",
+      "schema": {"type": "jump"}
+    },
+    {
+      "@id": "action:Pickup",
+      "type": "Action",
+      "name": "Pickup",
+      "description": "Try to pick up a packet by id. Resolved against law:PickupRange and law:OneAtATime.",
+      "schema": {"type": "pickup", "packetId": "xsd:string"}
+    },
+    {
+      "@id": "action:Deliver",
+      "type": "Action",
+      "name": "Deliver",
+      "description": "Try to deliver the currently carried packet. Resolved against law:DeliveryRange.",
+      "schema": {"type": "deliver"}
+    },
+    {
+      "@id": "action:Drop",
+      "type": "Action",
+      "name": "Drop",
+      "description": "Drop the carried packet at current position; it reverts to awaiting_pickup but stays at the drop point.",
+      "schema": {"type": "drop"}
+    },
+
+    {
+      "@id": "event:CourierJoined",
+      "type": "Event",
+      "name": "CourierJoined",
+      "description": "A new courier connected. Payload: {id, kind, name, position}."
+    },
+    {
+      "@id": "event:CourierLeft",
+      "type": "Event",
+      "name": "CourierLeft",
+      "description": "A courier disconnected."
+    },
+    {
+      "@id": "event:MissionAssigned",
+      "type": "Event",
+      "name": "MissionAssigned",
+      "description": "World announces a packet to be delivered: sender, receiver, packet kind. Broadcast to all couriers."
+    },
+    {
+      "@id": "event:Delivered",
+      "type": "Event",
+      "name": "Delivered",
+      "description": "A packet reached its receiver. Carries courier id, packet id, score delta."
+    },
+    {
+      "@id": "event:State",
+      "type": "Event",
+      "name": "State",
+      "description": "Periodic 20Hz authoritative state snapshot. Payload: {tick, couriers[], packets[], citizens[]}."
+    },
+
+    {
+      "@id": "protocol:WebSocket",
+      "type": "Protocol",
+      "name": "WebSocket protocol",
+      "description": "Connect to /ws (humans) or /agent (LLM agents). Send JSON Action messages; receive JSON Event messages. See actions/* and events/* for schemas.",
+      "endpoints": [
+        {"path": "/ws",    "audience": "human browser clients"},
+        {"path": "/agent", "audience": "AI agents (no UI, identical permissions)"},
+        {"path": "/ontology.jsonld", "method": "GET", "audience": "anyone — this document"},
+        {"path": "/ontology.json",   "method": "GET", "audience": "compact non-JSON-LD mirror"},
+        {"path": "/agent/bootstrap", "method": "POST",
+         "audience": "AI agents — returns {id, name, token, wsUrl, ontologyUrl}"}
+      ]
+    }
+  ]
+}

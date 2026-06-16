@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
+    <title>MATRIX MESSENGER</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23000'/><text x='8' y='12' font-family='monospace' font-size='12' fill='%2300ff66' text-anchor='middle'>M</text></svg>">
+    <link rel="stylesheet" href="/src/style.css">
+  </head>
+  <body>
+    <canvas id="rain"></canvas>
+    <div id="app"></div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <span id="hud-id">CONN: …</span>
+        <span id="hud-tick">TICK 0</span>
+        <span id="hud-score">DELIVERED 0</span>
+      </div>
+      <div id="hud-mission" class="mission"></div>
+      <div id="hud-log" class="log"></div>
+      <div class="hud-bottom">
+        <span class="kbd">W A S D</span> walk
+        <span class="kbd">SPACE</span> jump
+        <span class="kbd">E</span> pickup / deliver
+        <span class="kbd">Q</span> drop
+        <span class="kbd">M</span> mute
+      </div>
+    </div>
+
+    <div id="boot">
+      <pre id="boot-text">
+&gt; Initializing MATRIX MESSENGER…
+&gt; Loading ontology from /ontology.json…
+&gt; Connecting to /ws…
+      </pre>
+      <button id="boot-start">[ ENTER THE MATRIX ]</button>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
